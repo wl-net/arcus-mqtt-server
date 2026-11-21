@@ -2400,6 +2400,7 @@ export const Shade = {
   CMD_GOTOOPEN: 'shade:GoToOpen',
   CMD_GOTOCLOSED: 'shade:GoToClosed',
   CMD_GOTOFAVORITE: 'shade:GoToFavorite',
+  CMD_STOP: 'shade:Stop',
 } as const;
 
 export const Smoke = {

@@ -472,6 +472,16 @@ describe('shade mapper', () => {
     assert.deepEqual(cmd('shade_position', '150'), { 'shade:level': 100 });
     assert.equal(cmd('shade_position', 'abc'), null);
   });
+
+  it('offers a stop button only when the driver reports movement', () => {
+    const moving = makeDevice('DRIV:dev:sh1', ['shade'], { 'shade:level': 60, 'shade:movement': 'OPENING' });
+    assert.equal(shadeMapper.buildDiscovery(config, moving)[0].payload.payload_stop, 'STOP');
+    assert.deepEqual(shadeMapper.handleMethodCommand?.(config, moving, 'shade', 'STOP'), { method: 'shade:Stop', args: {} });
+    assert.equal(shadeMapper.handleCommand(config, moving, 'shade', 'STOP'), null);
+    assert.equal(shadeMapper.handleMethodCommand?.(config, moving, 'shade', 'OPEN'), null);
+    assert.equal(shadeMapper.handleMethodCommand?.(config, moving, 'shade_position', 'STOP'), null);
+    assert.equal(shadeMapper.handleMethodCommand?.(config, shade, 'shade', 'STOP'), null);
+  });
 });
 
 describe('light mapper', () => {

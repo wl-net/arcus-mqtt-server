@@ -1,4 +1,4 @@
-import type { ArcusDevice, ArcusAttributes } from '../arcus/types.js';
+import type { ArcusDevice, ArcusAttributes, ArcusMethodCall } from '../arcus/types.js';
 import { Shade } from '../arcus/capabilities.js';
 import type { Config } from '../config.js';
 import type { HADiscoveryConfig } from '../ha/discovery.js';
@@ -15,6 +15,9 @@ import type { Mapper } from './index.js';
  * value until the move ends. With a state topic, HA stops deriving open/closed
  * from the position, so the state names open or closed itself whenever the shade
  * isn't moving, rather than relying on HA's "stopped".
+ *
+ * Drivers that report movement also take shade:Stop, so only those shades get
+ * a stop button.
  */
 export const shadeMapper: Mapper = {
   matches(device: ArcusDevice): boolean {
@@ -35,8 +38,7 @@ export const shadeMapper: Mapper = {
           command_topic: commandTopic(config, device.address, 'shade'),
           payload_open: 'OPEN',
           payload_close: 'CLOSE',
-          // Arcus shades can't be stopped mid-travel through attribute sets
-          payload_stop: null,
+          payload_stop: canStop(device) ? 'STOP' : null,
           state_topic: stateTopic(config, device.address),
           value_template: '{{ value_json.shade_state }}',
           position_topic: stateTopic(config, device.address),
@@ -76,7 +78,21 @@ export const shadeMapper: Mapper = {
     }
     return null;
   },
+
+  handleMethodCommand(
+    _config: Config,
+    device: ArcusDevice,
+    entity: string,
+    payload: string,
+  ): ArcusMethodCall | null {
+    if (entity !== 'shade' || payload.toUpperCase() !== 'STOP' || !canStop(device)) return null;
+    return { method: Shade.CMD_STOP, args: {} };
+  },
 };
+
+function canStop(device: ArcusDevice): boolean {
+  return Shade.ATTR_MOVEMENT in device.attributes;
+}
 
 /** HA cover state: opening/closing while moving, else open/closed from the level, null if unknown. */
 function shadeState(movement: unknown, level: unknown): string | null {
