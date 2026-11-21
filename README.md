@@ -132,7 +132,7 @@ ARCUS_API_KEY=your-api-key \
 npm start
 ```
 
-An API key can only do what its permissions allow, and they can't be changed once it's made. Each permission is a capability namespace, then `r` (read), `w` (change attributes) or `x` (call methods), then `*` or an ID. The server needs `*:r:*` and `place:x` to read the place and its devices, `w` for each kind of device it controls (`swit:w:*`, `dim:w:*`, `therm:w:*` and so on), `subalarm:x` and `scene:x` for the alarm and scenes, `irrcont:x:*` for irrigation, and for the optional features:
+An API key can only do what its permissions allow, and they can't be changed once it's made. Each permission is a capability namespace, then `r` (read), `w` (change attributes) or `x` (call methods), then `*` or an ID. The server needs `*:r:*` and `place:x` to read the place and its devices, `w` for each kind of device it controls (`swit:w:*`, `dim:w:*`, `therm:w:*` and so on), `subalarm:x` and `scene:x` for the alarm and scenes, `irrcont:x:*` for irrigation, `shade:x:*` to stop shades, and for the optional features:
 
 | Feature | Permission |
 |---|---|
