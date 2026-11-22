@@ -445,6 +445,53 @@ describe('sync', () => {
     assert.equal(broker.json('arcus/plug-1/state').energy, 1200);
   });
 
+  describe('renaming a device in Arcus', () => {
+    /** The device names in a device's discovery configs, without repeats */
+    const namesIn = (broker: FakeMqtt, id: string) => [...new Set([...broker.retained.keys()]
+      .filter(topic => topic.startsWith('homeassistant/') && topic.split('/')[3].startsWith(`${id}_`))
+      .map(topic => (broker.json(topic).device as { name?: string } | undefined)?.name))];
+
+    it('renames the device in HA right away, not at the next poll', async () => {
+      const { broker, client } = await start();
+      assert.deepEqual(namesIn(broker, 'door-1'), ['Front Door']);
+
+      client.emitDevice('DRIV:dev:door-1', { 'dev:name': 'Back Door' });
+      assert.deepEqual(namesIn(broker, 'door-1'), ['Back Door']);
+
+      // A blank name leaves it as it was
+      client.emitDevice('DRIV:dev:door-1', { 'dev:name': '' });
+      assert.deepEqual(namesIn(broker, 'door-1'), ['Back Door']);
+    });
+
+    it('renames the hub from hub:name', async () => {
+      const { broker, client } = await start((c) => { c.hub = hub(); });
+      client.emitDevice('SERV:LWW-1:hub', { 'hub:name': 'Garage Hub' });
+      assert.deepEqual(namesIn(broker, 'LWW-1'), ['Garage Hub']);
+    });
+
+    it("renames a lock's access switches with it", async () => {
+      const { broker, client } = await start(
+        c => { c.people = [{ id: '0000000a-0000-4000-8000-000000000001', name: 'Pat Example', hasPin: true }]; },
+        { features: new Set(['lock_access']) },
+      );
+      client.emitDevice('DRIV:dev:lock-1', { 'dev:name': 'Side Lock' });
+      const access = broker.json('homeassistant/switch/arcus/lock-1_access_0000000a-0000-4000-8000-000000000001/config');
+      assert.equal((access.device as { name: string }).name, 'Side Lock');
+      assert.deepEqual(namesIn(broker, 'lock-1'), ['Side Lock']);
+    });
+
+    it('keeps a new name that arrives while a sync fetches the devices', async () => {
+      const { broker, client } = await start();
+      // The device list was read before the rename, so it still has the old name
+      client.listDevicesDelayMs = 50;
+      const mark = broker.published.length;
+      client.emitDeviceListChange();
+      client.emitDevice('DRIV:dev:door-1', { 'dev:name': 'Back Door' });
+      await until(() => broker.since(mark, 'arcus/bridge/').length > 0, 3000, 'the sync');
+      assert.deepEqual(namesIn(broker, 'door-1'), ['Back Door']);
+    });
+  });
+
   it("sends no object_id, which Home Assistant doesn't read", async () => {
     const broker = new FakeMqtt();
     const sync = await startSync(broker, testConfig({ features: new Set(Object.values(Features)) }), new MockArcusClient());

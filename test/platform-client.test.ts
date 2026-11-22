@@ -83,6 +83,19 @@ describe('PlatformArcusClient', () => {
       assert.equal('swit:state:button1' in device.attributes, false, "kept an attribute of a capability the instance lacks");
     });
 
+    it('names a device with a blank name by its address', async () => {
+      const { client } = await connect((req) => req.messageType === 'place:ListDevices'
+        ? { messageType: 'place:ListDevicesResponse', attributes: { devices: [
+            { 'base:address': 'DRIV:dev:d1', 'base:caps': ['base', 'dev'], 'dev:name': '' },
+            { 'base:address': 'DRIV:dev:d2', 'base:caps': ['base', 'dev'] },
+          ] } }
+        : undefined);
+      await client.connect();
+
+      const devices = await client.listDevices();
+      assert.deepEqual(devices.map(d => d.name), ['DRIV:dev:d1', 'DRIV:dev:d2']);
+    });
+
     it('throws on a malformed device or scene list instead of returning nothing', async () => {
       const { client } = await connect((req) =>
         req.messageType === 'place:ListDevices' || req.messageType === 'scene:ListScenes'

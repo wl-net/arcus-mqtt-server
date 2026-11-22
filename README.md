@@ -284,6 +284,7 @@ Devices whose Arcus driver lists its settings get an entity for each one, under 
 - **Emergency heat.** Thermostats whose Arcus driver supports emergency heat get an **Emergency heat** switch. On, the thermostat runs only its backup heat, as a heat pump needs when it's too cold outside for the compressor; off, it goes back to its previous mode. The switch appears whether or not the thermostat controls a heat pump, so disable it in Home Assistant if you don't need it.
 - **HomeKit.** HomeKit Bridge sets up an accessory's controls when it creates it. After updating this server, reload HomeKit Bridge (**Settings → Devices & Services → HomeKit Bridge → ⋮ → Reload**) so changes such as new fan modes reach HomeKit. If an accessory still misbehaves, use the `homekit.reset_accessory` action on it.
 - **Removed devices.** Devices added or removed in Arcus are added to or removed from Home Assistant right away, and scenes and entities at the next sync. Removing only works for devices the server has seen since it last started: anything removed while it was down stays in Home Assistant as unavailable, and must be deleted there by hand.
+- **Renamed devices.** Renaming a device in Arcus renames it in Home Assistant right away, and its entities' names follow. A name you gave the device or an entity in Home Assistant stays as it is. Entity IDs don't change, so automations keep working.
 
 ## Architecture
 

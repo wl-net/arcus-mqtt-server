@@ -22,7 +22,8 @@ const DEVICE_ADDRESS_PREFIX = 'DRIV:dev:';
 
 function transformDevice(raw: Record<string, unknown>): ArcusDevice {
   const address = raw['base:address'] as string;
-  const name = (raw['dev:name'] as string) ?? address;
+  // Arcus accepts a blank name; HA would show a device with no name
+  const name = (raw['dev:name'] as string) || address;
   const type = (raw['dev:devtypehint'] as string) ?? 'Unknown';
   const rawCaps = (raw['base:caps'] as string[]) ?? [];
   const caps = new Set<string>(rawCaps);

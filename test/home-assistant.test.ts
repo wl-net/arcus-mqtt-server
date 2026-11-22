@@ -407,6 +407,43 @@ describe('Home Assistant', { skip: !process.env.TEST_HA, timeout: 20 * 60_000 },
     assert.equal(entry?.original_name, 'Auto-off timer');
   });
 
+  // The bridge republishes every config of a device renamed in Arcus with the new device name
+  it('renames a device and its entities when the device name in discovery changes', async () => {
+    const topics = [...onBroker.keys()].filter(topic => {
+      const [root, , prefix, objectId] = topic.split('/');
+      return root === 'homeassistant' && prefix === PLACES[0].prefix && objectId?.startsWith('tilt-001_');
+    });
+    const configs = topics.map(topic => JSON.parse(onBroker.get(topic) ?? '{}') as { unique_id?: string; device: Record<string, unknown> });
+    const uniqueIds = configs.map(c => c.unique_id).filter((id): id is string => !!id);
+    assert.ok(uniqueIds.length > 0, 'no entities for the tilt sensor');
+    const entityIds = new Map(registry.filter(e => uniqueIds.includes(e.unique_id)).map(e => [e.unique_id, e.entity_id]));
+    // Without this, an empty list would pass every check on the entities below
+    assert.equal(entityIds.size, uniqueIds.length, 'tilt sensor entities missing from HA');
+
+    const client = await connectAsync(brokerUrl);
+    for (const [i, topic] of topics.entries()) {
+      const config = configs[i];
+      await client.publishAsync(topic, JSON.stringify({ ...config, device: { ...config.device, name: 'Barn Door Tilt' } }), { retain: true });
+    }
+    await client.endAsync();
+
+    const friendlyNames = async () => (await socket.call<HaState[]>('get_states'))
+      .filter(s => [...entityIds.values()].includes(s.entity_id))
+      .map(s => String(s.attributes?.friendly_name));
+    await waitFor(async () => (await friendlyNames()).every(name => name.startsWith('Barn Door Tilt')), 15_000, 'the new names in the states')
+      .catch(() => undefined);
+    const names = await friendlyNames();
+    log(`after the device rename: ${JSON.stringify(names)}`);
+    assert.equal(names.length, entityIds.size);
+    assert.deepEqual(names.filter(name => !name.startsWith('Barn Door Tilt')), []);
+
+    const devices = await socket.call<Array<{ identifiers: string[][]; name: string; name_by_user: string | null }>>('config/device_registry/list');
+    const device = devices.find(d => d.identifiers.some(([domain, id]) => domain === 'mqtt' && id === `${PLACES[0].prefix}_tilt-001`));
+    assert.equal(device?.name, 'Barn Door Tilt');
+    // Entity IDs stay as they were, so automations keep working
+    assert.deepEqual(new Map((await mqttEntities()).filter(e => entityIds.has(e.unique_id)).map(e => [e.unique_id, e.entity_id])), entityIds);
+  });
+
   // The mock client changes devsettings:params the way the drivers do, so HA showing the new
   // values means the command reached Arcus and the reported value came back
   it('changes device settings', async () => {

@@ -4,7 +4,7 @@ import type { ArcusAttributes, ArcusDevice, PersonInfo, SceneInfo } from './arcu
 import type { Config } from './config.js';
 import { Features, hasFeature } from './config.js';
 import { matchingMappers } from './mappers/index.js';
-import { DeviceConnection, DeviceAdvanced, DeviceSettings, Hub, HubConnection } from './arcus/capabilities.js';
+import { Device, DeviceConnection, DeviceAdvanced, DeviceSettings, DoorLock, Hub, HubConnection } from './arcus/capabilities.js';
 import { publishState, publishAvailability, publishBridgeAvailability, publishHubConnection, isDeviceOnline, clearDeviceTopics } from './ha/state.js';
 import type { HADiscoveryConfig } from './ha/discovery.js';
 import { syncOwnedDiscovery, removeOwnedDiscovery, resetPublishedDiscovery, clearRetiredTopics } from './ha/discovery.js';
@@ -28,6 +28,18 @@ function publishDiscovery(mqtt: Mqtt, config: Config, device: ArcusDevice): void
   const current = new Set(configs.map(c => c.topic));
   clearRetiredTopics(mqtt, retired.filter(topic => !current.has(topic)));
   syncOwnedDiscovery(mqtt, device.address, configs);
+}
+
+/**
+ * Apply a value change to a device. A new dev:name (hub:name for the hub) also becomes the
+ * device's name. Returns true when the name changed.
+ */
+function applyChange(device: ArcusDevice, attributes: ArcusAttributes): boolean {
+  Object.assign(device.attributes, attributes);
+  const name = attributes[device.caps.has(Hub.NAMESPACE) ? Hub.ATTR_NAME : Device.ATTR_NAME];
+  if (typeof name !== 'string' || !name || name === device.name) return false;
+  device.name = name;
+  return true;
 }
 
 /** Perform a full sync: fetch devices, publish discovery + state + availability */
@@ -81,7 +93,7 @@ async function fullSync(
   // values of a device that was just added, which arrived before the bridge knew it.
   for (const [address, attributes] of changes) {
     const device = devices.get(address);
-    if (device) Object.assign(device.attributes, attributes);
+    if (device) applyChange(device, attributes);
   }
   // Before device discovery, so hub-paired devices don't start out waiting on this topic
   if (hub) publishHubConnection(mqtt, config, hub);
@@ -259,11 +271,18 @@ export async function startSync(
     // Update local state
     const wasOnline = isDeviceOnline(device);
     const firstValue = Object.keys(attributes).some(key => !(key in device.attributes));
-    Object.assign(device.attributes, attributes);
+    const oldName = device.name;
+    const renamed = applyChange(device, attributes);
 
-    // A first value can add an entity (a power meter's first reading), and a new settings list
-    // can rename settings or add and remove them, so don't wait for the next poll
-    if (firstValue || DeviceSettings.ATTR_PARAMS in attributes) publishDiscovery(mqtt, config, device);
+    // A first value can add an entity (a power meter's first reading), a new settings list
+    // can rename settings or add and remove them, and a new device name renames the device
+    // and its entities, so don't wait for the next poll
+    if (firstValue || renamed || DeviceSettings.ATTR_PARAMS in attributes) publishDiscovery(mqtt, config, device);
+    if (renamed) {
+      console.log(`[Sync] ${oldName} (${address}) renamed to ${device.name}`);
+      // A lock's access switches carry its device name too
+      if (device.caps.has(DoorLock.NAMESPACE)) publishLockAccessDiscovery(mqtt, config, devices.values(), people);
+    }
 
     // Re-publish state immediately
     publishState(mqtt, config, device);
